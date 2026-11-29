@@ -969,19 +969,38 @@ const NetworkModule = (() => {
   }
 
   // ── Window Resize ────────────────────────────────────────────
+  // The module is initialised while its tab is hidden (display:none), so the
+  // canvas measures 0x0 at first. Re-measure whenever it gets a real size and
+  // re-centre the view the first time it becomes visible.
   function setupWindowResize() {
-    let resizeTimer;
-    window.addEventListener('resize', () => {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => {
-        const container = document.getElementById('network-canvas');
-        if (!container) return;
-        W = container.clientWidth;
-        H = container.clientHeight;
-        svgEl.attr('width', W).attr('height', H);
-        svgEl.select('rect').attr('width', W).attr('height', H);
-      }, 200);
-    });
+    const container = document.getElementById('network-canvas');
+    if (!container) return;
+    let centred = W > 0 && H > 0;
+
+    const applySize = () => {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (!w || !h || (w === W && h === H)) return;
+      W = w;
+      H = h;
+      svgEl.attr('width', W).attr('height', H);
+      svgEl.select(':scope > rect').attr('width', W).attr('height', H);
+      if (!centred) {
+        centred = true;
+        svgEl.call(zoomBehavior.transform, d3.zoomIdentity.translate(W / 2, H / 2).scale(0.55));
+      }
+    };
+
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(applySize).observe(container);
+    } else {
+      let resizeTimer;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(applySize, 200);
+      });
+      document.getElementById('nav-btn-network')?.addEventListener('click', () => requestAnimationFrame(applySize));
+    }
   }
 
   return {
